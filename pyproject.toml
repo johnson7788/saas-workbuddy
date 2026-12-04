@@ -9,6 +9,7 @@ dependencies = [
     "pi-agent-core",
     "pi-coding-agent",
     "pi-server",
+    "pi-sag2",
 ]
 
 [tool.uv.workspace]
@@ -19,6 +20,7 @@ pi-ai = { workspace = true }
 pi-agent-core = { workspace = true }
 pi-coding-agent = { workspace = true }
 pi-server = { workspace = true }
+pi-sag2 = { workspace = true }
 
 [dependency-groups]
 dev = [

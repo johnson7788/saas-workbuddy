@@ -39,6 +39,7 @@
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 架构设计与实现 |
 | [`docs/diagrams/`](docs/diagrams/) | 分层、请求链路、会话树、租户隔离四张架构图 |
 | [`docs/research/`](docs/research/) | 调研笔记 |
+| [`docs/SAG2.md`](docs/SAG2.md) | SAG2 本地文献检索：索引、多跳检索与 harness 接入 |
 
 ## 目录
 
@@ -434,7 +435,23 @@ MarketItem(
   （默认配置里就是改仓库工作区），且所有用户同时显示「已安装」。要让安装只影响个人，需要把
   模板技能拷贝进各用户目录、断开这条链。
 
+## SAG2 本地文献检索
+
+插件 `sag2` 把工作区里的 Markdown/文本/PDF 建成 SQLite FTS5 索引，查询时用 BM25 召回、决策模型
+判断证据、词项扩展补多跳链，返回带 `path#Lx` / `path#pN` 的原文段落。索引阶段不调用模型，也不需要
+向量库或 GPU。
+
+```bash
+# 独立 CLI（不经过 harness）
+uv run python -m pi_sag2 index docs --rebuild
+uv run python -m pi_sag2 search "药物 A 通过什么通路影响增殖？" --top-k 10
+```
+
+在 harness 中启用插件后，agent 会使用 `sag2_index` / `sag2_search` / `sag2_status`；配套技能在
+`template/skills/sag2/`。配置和边界见 [`docs/SAG2.md`](docs/SAG2.md)。
+
 ## 浏览器 UI
+
 
 工作台把应用/模式、会话、对话流和产物放在一个界面里：左侧是工作区与会话，中间是对话，右侧按需打开产物。支持流式输出、工具调用过程、思考折叠、Markdown、模型与思考等级选择、断线重连。
 

@@ -54,3 +54,9 @@ chart-tests/
 
 # Competitor teardown notes (citexs) — research material, kept local.
 citexs-advanced/
+
+# SAG2 local indexes (per workspace; never commit)
+.pi/sag2/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

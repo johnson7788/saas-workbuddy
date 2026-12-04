@@ -176,6 +176,17 @@ ITEMS: tuple[MarketItem, ...] = (
     ),
     MarketItem(
         kind="plugin",
+        id="sag2",
+        name="SAG2 本地文献检索",
+        description="SQLite FTS5 + BM25 + 决策模型证据评分的 embedding-free 多跳检索，返回带出处的原文段落。",
+        version="0.1.0",
+        author="平台团队",
+        source="官方插件",
+        tags=("文献", "检索", "本地", "多跳"),
+        package=str(REPO_ROOT / "plugins" / "sag2"),
+    ),
+    MarketItem(
+        kind="plugin",
         id="web-fetch",
         name="网页抓取",
         description="抓公开网页并转成可读文本或格式化 JSON，内置 SSRF 防护、大小与超时上限。",

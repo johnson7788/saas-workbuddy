@@ -1,0 +1,50 @@
+{
+  "id": "sag2",
+  "name": "SAG2 本地文献检索",
+  "version": "0.1.0",
+  "apiVersion": "2",
+  "entry": "main.py",
+  "description": "面向工作区文档的 SAG2 检索：SQLite FTS5 索引 + BM25 + 决策模型证据评分 + 词项扩展，返回带出处和行号的原文段落。",
+  "capabilities": ["tools", "files", "network", "secrets"],
+  "permissions": {
+    "tools": [],
+    "filesystem": "write",
+    "network": true,
+    "process": false,
+    "secrets": ["SAG2_API_KEY"]
+  },
+  "config": {
+    "type": "object",
+    "properties": {
+      "dbPath": {
+        "type": "string",
+        "default": ".pi/sag2/index.sqlite",
+        "description": "索引文件路径，相对于工作区"
+      },
+      "baseUrl": {
+        "type": "string",
+        "default": "",
+        "env": "SAG2_BASE_URL",
+        "description": "OpenAI 兼容的决策模型端点；留空则只用 BM25"
+      },
+      "model": {
+        "type": "string",
+        "default": "qwen-decision",
+        "env": "SAG2_MODEL"
+      },
+      "apiKey": {
+        "type": "string",
+        "secret": true,
+        "env": "SAG2_API_KEY"
+      },
+      "topK": {"type": "integer", "default": 10},
+      "candidateK": {"type": "integer", "default": 100},
+      "seedK": {"type": "integer", "default": 10},
+      "termLimit": {"type": "integer", "default": 20},
+      "maxHops": {"type": "integer", "default": 2},
+      "timeout": {"type": "number", "default": 60}
+    }
+  },
+  "limits": {"timeoutSeconds": 180, "maxResultChars": 40000},
+  "requires": {"pi": ">=0.1.0", "python": ">=3.11"}
+}
