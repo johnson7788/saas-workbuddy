@@ -51,8 +51,9 @@ class Sag2Config:
     term_limit: int = 20
     max_hops: int = 2
     timeout: float = 60.0
-    chunk_chars: int = 1800
+    chunk_chars: int = 2200
     batch_size: int = 32
+    bm25_fusion: float = 0.0
 
     @classmethod
     def from_env(
@@ -79,8 +80,9 @@ class Sag2Config:
             term_limit=_int(_first(values, "termLimit", "term_limit", default=_env("SAG2_TERMS")), 20),
             max_hops=_int(_first(values, "maxHops", "max_hops", default=_env("SAG2_HOPS")), 2, minimum=0),
             timeout=float(_first(values, "timeout", default=_env("SAG2_TIMEOUT")) or 60),
-            chunk_chars=_int(_first(values, "chunkChars", "chunk_chars", default=_env("SAG2_CHUNK_CHARS")), 1800),
+            chunk_chars=_int(_first(values, "chunkChars", "chunk_chars", default=_env("SAG2_CHUNK_CHARS")), 2200),
             batch_size=_int(_first(values, "batchSize", "batch_size", default=_env("SAG2_BATCH")), 32),
+            bm25_fusion=float(_first(values, "bm25Fusion", "bm25_fusion", default=_env("SAG2_BM25_FUSION")) or 0),
         )
         return config
 

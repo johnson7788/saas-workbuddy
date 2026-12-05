@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .chunking import TEXT_SUFFIXES, PDF_SUFFIXES, index_text, match_query, read_document
+from .chunking import PDF_SUFFIXES, TEXT_SUFFIXES, chunk_body, index_text, match_query, read_document
 from .config import Sag2Config
 
 SKIP_DIRS = {
@@ -214,6 +214,10 @@ class Sag2Index:
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (datetime.now(UTC).isoformat(timespec="seconds"),),
             )
+            connection.execute(
+                "INSERT INTO meta(key, value) VALUES('unit', 'file') "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+            )
             connection.commit()
         stats = self.stats()
         return IndexStats(
@@ -222,6 +226,69 @@ class Sag2Index:
             added=added,
             updated=updated,
             skipped=skipped,
+            db_bytes=stats.db_bytes,
+            seconds=time.perf_counter() - started,
+            db_path=stats.db_path,
+            last_indexed=stats.last_indexed,
+        )
+
+    def index_documents(self, documents: list[dict], *, rebuild: bool = False) -> IndexStats:
+        """Index in-memory documents (``path``/``title``/``text``).
+
+        Useful for seeding a benchmark corpus (MuSiQue passages are already
+        title+text rows) without materializing 11k files on disk.
+        """
+
+        started = time.perf_counter()
+        added = 0
+        with self._connect() as connection:
+            if rebuild:
+                connection.executescript(
+                    "DROP TABLE IF EXISTS chunks_fts; DROP TABLE IF EXISTS chunks; "
+                    "DROP TABLE IF EXISTS documents; DROP TABLE IF EXISTS meta;"
+                )
+                self._ensure_schema()
+            for position, document in enumerate(documents):
+                title = str(document.get("title") or f"document {position}").strip()
+                text = str(document.get("text") or "")
+                if not text.strip():
+                    continue
+                path = str(document.get("path") or f"corpus/{position}")
+                digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+                old = connection.execute("SELECT id FROM documents WHERE path = ?", (path,)).fetchone()
+                if old:
+                    self._delete_document(connection, int(old["id"]))
+                cursor = connection.execute(
+                    "INSERT INTO documents(path, title, sha256, size, mtime) VALUES (?, ?, ?, ?, ?)",
+                    (path, title, digest, len(text.encode("utf-8")), time.time()),
+                )
+                document_id = int(cursor.lastrowid)
+                for ordinal, draft in enumerate(chunk_body(text, self.config.chunk_chars)):
+                    cursor = connection.execute(
+                        "INSERT INTO chunks(doc_id, ordinal, heading, text, page, start_line, end_line) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (document_id, ordinal, draft.heading, draft.text, draft.page, draft.start_line, draft.end_line),
+                    )
+                    connection.execute(
+                        "INSERT INTO chunks_fts(rowid, title, heading, body) VALUES (?, ?, ?, ?)",
+                        (cursor.lastrowid, index_text(title), index_text(draft.heading), index_text(draft.text)),
+                    )
+                added += 1
+            connection.execute(
+                "INSERT INTO meta(key, value) VALUES('last_indexed', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (datetime.now(UTC).isoformat(timespec="seconds"),),
+            )
+            connection.execute(
+                "INSERT INTO meta(key, value) VALUES('unit', 'document') "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+            )
+            connection.commit()
+        stats = self.stats()
+        return IndexStats(
+            documents=stats.documents,
+            chunks=stats.chunks,
+            added=added,
             db_bytes=stats.db_bytes,
             seconds=time.perf_counter() - started,
             db_path=stats.db_path,
@@ -237,12 +304,12 @@ class Sag2Index:
             rows = connection.execute(
                 """
                 SELECT c.id, c.doc_id, d.path, d.title, c.heading, c.text, c.page,
-                       c.start_line, c.end_line, bm25(chunks_fts) AS rank
+                       c.start_line, c.end_line, bm25(chunks_fts, 2.0, 2.0, 1.0) AS rank
                 FROM chunks_fts
                 JOIN chunks c ON c.id = chunks_fts.rowid
                 JOIN documents d ON d.id = c.doc_id
                 WHERE chunks_fts MATCH ?
-                ORDER BY bm25(chunks_fts)
+                ORDER BY bm25(chunks_fts, 2.0, 2.0, 1.0)
                 LIMIT ?
                 """,
                 (expression, max(1, limit)),
@@ -257,12 +324,12 @@ class Sag2Index:
             rows = connection.execute(
                 """
                 SELECT c.id, c.doc_id, d.path, d.title, c.heading, c.text, c.page,
-                       c.start_line, c.end_line, bm25(chunks_fts) AS rank
+                       c.start_line, c.end_line, bm25(chunks_fts, 2.0, 2.0, 1.0) AS rank
                 FROM chunks_fts
                 JOIN chunks c ON c.id = chunks_fts.rowid
                 JOIN documents d ON d.id = c.doc_id
                 WHERE chunks_fts MATCH ?
-                ORDER BY bm25(chunks_fts)
+                ORDER BY bm25(chunks_fts, 2.0, 2.0, 1.0)
                 LIMIT ?
                 """,
                 (expression, max(1, limit + len(excluded))),
@@ -272,6 +339,19 @@ class Sag2Index:
             for position, row in enumerate(rows)
             if int(row["id"]) not in excluded
         ][:limit]
+
+    def frequency(self, term: str) -> int:
+        escaped = term.replace('"', '""')
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) FROM chunks_fts WHERE chunks_fts MATCH ?",
+                (f'body:"{escaped}"',),
+            ).fetchone()
+        return int(row[0]) if row else 0
+
+    def total_chunks(self) -> int:
+        with self._connect() as connection:
+            return int(connection.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
 
     def search_terms(self, terms: list[str], limit_per_term: int, total: int, exclude: set[int]) -> list[dict]:
         buckets = [self.search_term(term, limit_per_term, exclude) for term in terms]
@@ -313,6 +393,12 @@ class Sag2Index:
         }
 
     # -- stats -----------------------------------------------------------------------
+    @property
+    def unit(self) -> str:
+        with self._connect() as connection:
+            row = connection.execute("SELECT value FROM meta WHERE key = 'unit'").fetchone()
+        return row["value"] if row else "file"
+
     def stats(self) -> IndexStats:
         with self._connect() as connection:
             documents = int(connection.execute("SELECT COUNT(*) FROM documents").fetchone()[0])

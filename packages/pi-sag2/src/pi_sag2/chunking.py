@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import jieba
+import regex
+
+jieba.setLogLevel(logging.WARNING)
+jieba.finalseg.re_skip = re.compile(r"([a-zA-Z0-9]+(?:[._-][a-zA-Z0-9]+)*%?)")
+TOKENIZER = jieba.Tokenizer()
 
 TEXT_SUFFIXES = {
     ".md",
@@ -33,10 +40,44 @@ SENTENCE = re.compile(r"(?<=[。！？!?；;.])\s+")
 STOPWORDS = set(
     "的 了 是 在 和 与 或 哪 什么 哪个 哪些 如何 怎么 为什么 是否 这 那 一个 一种 请 我 你 他 它 吗 呢 吧 地 得 "
     "the a an of in on at to for and or is are was were be by with from which what who how when "
-    "where does do did that this it as same using used also may can one two new first last "
-    "more than into from with such other based show shows study results".split()
+    "where does do did that this it as".split()
 )
+HAS_SEPARATOR = re.compile(r"[._-]")
+SEPARATORS = re.compile(r"[._-]")
+HAS_LATIN = re.compile(r"[a-z]")
+HAS_CONTENT = regex.compile(r"[\p{L}\p{N}]")
 
+
+@lru_cache(maxsize=8192)
+def _cached_tokenize(text: str) -> tuple[str, ...]:
+    words = []
+    for word in TOKENIZER.cut(unicodedata.normalize("NFKC", text).lower(), HMM=True):
+        if HAS_SEPARATOR.search(word):
+            words.extend(
+                part for part in SEPARATORS.split(word) if len(part) >= 2 and HAS_LATIN.search(part)
+            )
+        for length in (2, 3):
+            if len(word) > length:
+                words.extend(
+                    word[index : index + length]
+                    for index in range(len(word) - length + 1)
+                    if TOKENIZER.FREQ.get(word[index : index + length], 0) > 0
+                )
+        words.append(word)
+    return tuple(word for word in words if HAS_CONTENT.search(word) and word not in STOPWORDS)
+
+
+def tokenize(text: str) -> list[str]:
+    return list(_cached_tokenize(text))
+
+
+def index_text(text: str) -> str:
+    return " ".join(tokenize(text))
+
+
+def match_query(text: str) -> str:
+    terms = list(dict.fromkeys(tokenize(text)))[:80]
+    return " OR ".join('"' + term.replace('"', '""') + '"' for term in terms)
 
 @dataclass(frozen=True)
 class ChunkDraft:
@@ -49,37 +90,6 @@ class ChunkDraft:
 
 def _clean(text: str) -> str:
     return text.replace("\x00", " ").replace("\r\n", "\n").replace("\r", "\n")
-
-
-def tokenize(text: str) -> list[str]:
-    """Lower-cased search tokens; Chinese uses jieba's search mode.
-
-    FTS5's default tokenizer splits on whitespace and punctuation, so the index
-    stores tokens joined by spaces.  ``cut_for_search`` also emits sub-words,
-    which helps short Chinese queries hit longer terms.
-    """
-
-    normalized = unicodedata.normalize("NFKC", text).lower()
-    words: list[str] = []
-    for word in jieba.cut_for_search(normalized):
-        word = word.strip()
-        if not word or word in STOPWORDS:
-            continue
-        if not any(char.isalnum() or "\u4e00" <= char <= "\u9fff" for char in word):
-            continue
-        if len(word) == 1 and not ("\u4e00" <= word <= "\u9fff"):
-            continue
-        words.append(word)
-    return words
-
-
-def index_text(text: str) -> str:
-    return " ".join(tokenize(text))
-
-
-def match_query(text: str) -> str:
-    terms = list(dict.fromkeys(tokenize(text)))[:80]
-    return " OR ".join('"' + term.replace('"', '""') + '"' for term in terms)
 
 
 def _sentence_split(text: str) -> list[str]:
@@ -175,7 +185,7 @@ def _markdown_sections(text: str) -> list[tuple[str, str, int]]:
     return sections
 
 
-def read_document(path: Path, target: int = 1800) -> tuple[str, list[ChunkDraft]]:
+def read_document(path: Path, target: int = 2200) -> tuple[str, list[ChunkDraft]]:
     """Extract ``(title, chunks)`` from Markdown, text, code or PDF."""
 
     suffix = path.suffix.lower()

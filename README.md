@@ -448,7 +448,8 @@ uv run python -m pi_sag2 search "药物 A 通过什么通路影响增殖？" --t
 ```
 
 在 harness 中启用插件后，agent 会使用 `sag2_index` / `sag2_search` / `sag2_status`；配套技能在
-`template/skills/sag2/`。配置和边界见 [`docs/SAG2.md`](docs/SAG2.md)。
+`template/skills/sag2/`。内置应用 **SAG2 文献助手**（id `sag2`）提供“文献检索 / 证据综述”两个模式；
+索引为空时首次搜索会自动建立 MuSiQue 11,656 段种子索引。配置和边界见 [`docs/SAG2.md`](docs/SAG2.md)。
 
 ## 浏览器 UI
 

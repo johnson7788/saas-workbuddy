@@ -23,6 +23,7 @@
 | `model` | `SAG2_MODEL` | 默认 `qwen-decision` |
 | `apiKey` | `SAG2_API_KEY` | Bearer token |
 | `topK` / `candidateK` / `maxHops` | — | 检索预算 |
+| `bm25Fusion` | `SAG2_BM25_FUSION` | 最终排序的 BM25 排名融合权重，默认 1.0；0 为纯 JEV |
 
 决策端点的请求形状与 SAG2 论文的 `noul` 协议一致：`state` + `questions`，返回
 `answers[candidate_id].noul ∈ [0,1]`。端点不可达或返回错误时，工具会降级为 BM25，并在结果

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
+import json
 import shlex
 from pathlib import Path
 
@@ -19,6 +21,28 @@ def _config(api: PluginAPI) -> Sag2Config:
 
 def _index(api: PluginAPI) -> Sag2Index:
     return Sag2Index(_config(api))
+
+
+def _seed_path() -> Path:
+    return Path(__file__).resolve().parent / "seed" / "musique_corpus.json.gz"
+
+
+def _ensure_seeded(api: PluginAPI, index: Sag2Index) -> int:
+    """Build the bundled MuSiQue demo corpus on first use, if enabled."""
+
+    if index.has_documents() or not bool((getattr(api, "config", {}) or {}).get("autoSeed", True)):
+        return 0
+    seed = _seed_path()
+    if not seed.is_file():
+        return 0
+    with gzip.open(seed, "rt", encoding="utf-8") as stream:
+        corpus = json.load(stream)
+    documents = [
+        {"path": f"musique/{position}", "title": row["title"], "text": row["text"]}
+        for position, row in enumerate(corpus)
+    ]
+    stats = index.index_documents(documents, rebuild=True)
+    return stats.documents
 
 
 def _stats_text(stats) -> str:
@@ -95,12 +119,16 @@ def setup(api: PluginAPI) -> None:
         if not query:
             return "参数错误：query 不能为空"
         index = _index(api)
+        seeded = await asyncio.to_thread(_ensure_seeded, api, index)
         if not index.has_documents():
             return "索引为空。先调用 sag2_index（例如 paths=['docs']）建立索引。"
         try:
             retriever = Sag2Retriever(_config(api), index=index)
             response = await retriever.search(query, top_k=int(args.get("top_k") or 10))
-            return format_search(response)
+            text = format_search(response)
+            if seeded:
+                text = f"（首次使用，已自动建立 MuSiQue 种子索引：{seeded} 段）\n\n{text}"
+            return text
         except Exception as error:  # noqa: BLE001
             return f"检索失败：{error}"
 
@@ -112,10 +140,13 @@ def setup(api: PluginAPI) -> None:
     async def sag2_status_tool(tool_call_id, args, signal, on_update):
         try:
             stats = _index(api).stats()
+            suffix = ""
+            if not stats.documents and _seed_path().is_file():
+                suffix = "\n首次 sag2_search 会自动建立 MuSiQue 种子索引（11,656 段）。"
             return (
                 f"SAG2 索引：{stats.documents} 篇文档 / {stats.chunks} 个片段，"
                 f"{stats.db_bytes / 1024:.0f} KiB，最近更新 {stats.last_indexed or '从未'}。"
-                f"\ndb: {stats.db_path}"
+                f"\ndb: {stats.db_path}{suffix}"
             )
         except Exception as error:  # noqa: BLE001
             return f"读取索引失败：{error}"

@@ -5,13 +5,20 @@
   "apiVersion": "2",
   "entry": "main.py",
   "description": "面向工作区文档的 SAG2 检索：SQLite FTS5 索引 + BM25 + 决策模型证据评分 + 词项扩展，返回带出处和行号的原文段落。",
-  "capabilities": ["tools", "files", "network", "secrets"],
+  "capabilities": [
+    "tools",
+    "files",
+    "network",
+    "secrets"
+  ],
   "permissions": {
     "tools": [],
     "filesystem": "write",
     "network": true,
     "process": false,
-    "secrets": ["SAG2_API_KEY"]
+    "secrets": [
+      "SAG2_API_KEY"
+    ]
   },
   "config": {
     "type": "object",
@@ -37,14 +44,48 @@
         "secret": true,
         "env": "SAG2_API_KEY"
       },
-      "topK": {"type": "integer", "default": 10},
-      "candidateK": {"type": "integer", "default": 100},
-      "seedK": {"type": "integer", "default": 10},
-      "termLimit": {"type": "integer", "default": 20},
-      "maxHops": {"type": "integer", "default": 2},
-      "timeout": {"type": "number", "default": 60}
+      "topK": {
+        "type": "integer",
+        "default": 10
+      },
+      "candidateK": {
+        "type": "integer",
+        "default": 100
+      },
+      "seedK": {
+        "type": "integer",
+        "default": 10
+      },
+      "termLimit": {
+        "type": "integer",
+        "default": 20
+      },
+      "maxHops": {
+        "type": "integer",
+        "default": 2
+      },
+      "timeout": {
+        "type": "number",
+        "default": 60
+      },
+      "autoSeed": {
+        "type": "boolean",
+        "default": true,
+        "description": "索引为空时自动建立内置 MuSiQue 种子索引"
+      },
+      "bm25Fusion": {
+        "type": "number",
+        "default": 1.0,
+        "description": "最终排序里 BM25 排名融合权重；0 表示纯 JEV 分数"
+      }
     }
   },
-  "limits": {"timeoutSeconds": 180, "maxResultChars": 40000},
-  "requires": {"pi": ">=0.1.0", "python": ">=3.11"}
+  "limits": {
+    "timeoutSeconds": 180,
+    "maxResultChars": 40000
+  },
+  "requires": {
+    "pi": ">=0.1.0",
+    "python": ">=3.11"
+  }
 }

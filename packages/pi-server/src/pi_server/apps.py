@@ -819,9 +819,67 @@ CHART = App(
     ),
 )
 
+SAG2 = App(
+    id="sag2",
+    name="SAG2 文献助手",
+    description="面向本地文献的检索与证据综合：SQLite FTS5 + 决策模型，返回带 path#Lx 出处的原文段落。",
+    accent="#0f766e",
+    plugins=("sag2",),
+    modes=(
+        Mode(
+            id="search",
+            name="文献检索",
+            description="从本地语料找证据、回答问题，并逐条给出原文引用。",
+            prompt=(
+                "当前应用是「SAG2 文献助手 · 文献检索」。用户的问题默认指本地文献库，不是互联网。"
+                "先调用 sag2_status 看索引；为空就直接 sag2_search（首次会自动建立内置 MuSiQue 种子索引，"
+                "也可以先 sag2_index 索引工作区文档）。回答只使用 sag2_search 返回的原文段落：先给结论，"
+                "再列 2–4 条证据，每条附 [n] path#Lx / path#pN 引用；找不到就明说资料里没有，不要补常识。"
+                "多跳问题先搜中间实体，再用新实体搜第二轮。"
+            ),
+            skills=("sag2",),
+            capsules=(
+                Capsule("evidence", "找证据", "在这批文献里找支持这个结论的原文段落，并给出引用。"),
+                Capsule("multi-hop", "多跳追证", "先找中间实体，再沿它找出能回答问题的完整证据链。"),
+                Capsule("contradict", "找相反结论", "找找有没有文献给出相反或不同的结论，分别列出原文。"),
+            ),
+            examples=(
+                "Drug A 通过什么机制影响细胞增殖？给出原文证据。",
+                "MuSiQue 里有没有关于 PI3K/AKT 通路的段落？引用出来。",
+                "找出支持和反对这个结论的两组文献，分别附引用。",
+            ),
+            placeholder="问本地文献里的问题，或说“先索引 docs/”",
+            icon="skill",
+        ),
+        Mode(
+            id="review",
+            name="证据综述",
+            description="跨文献对比结论、实验条件与矛盾证据，输出带引用的综述。",
+            prompt=(
+                "当前应用是「SAG2 文献助手 · 证据综述」。先检索（sag2_search）再综合，不要凭记忆写综述。"
+                "输出结构：①一句话结论；②按主题分组的证据表（结论 | 实验条件/模型 | 出处引用）；"
+                "③相互矛盾的证据单列；④证据缺口与下一步检索建议。每行必须有 [n] path#Lx 引用；"
+                "只有一篇文献支持时标“单一来源”，不要写成共识。"
+            ),
+            skills=("sag2",),
+            capsules=(
+                Capsule("compare", "跨文献对比", "把这几篇文献的结论、实验条件和差异列成表。"),
+                Capsule("gap", "找证据缺口", "这个结论目前有哪些证据、缺哪一类证据？"),
+            ),
+            examples=(
+                "把这批文献里关于同一通路的结论做成对比表。",
+                "这个结论有哪些支持证据、哪些相反证据？",
+            ),
+            placeholder="描述要综述的主题或要对比的结论",
+            icon="file",
+        ),
+    ),
+)
+
 APPS: tuple[App, ...] = (
     GENERAL,
     CHART,
+    SAG2,
     RESEARCH,
     SLIDES,
     DRUG,

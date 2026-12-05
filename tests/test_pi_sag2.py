@@ -122,3 +122,36 @@ def test_plugin_tools(tmp_path):
     assert "a.md" in found
     status = asyncio.run(api.tools["sag2_status"]("call-3", {}, None, None))
     assert "2 篇文档" in status
+
+
+def test_sag2_app_is_registered():
+    from pi_server.apps import composition_for, find_app
+
+    app = find_app("sag2")
+    assert app is not None
+    assert app.plugins == ("sag2",)
+    assert {mode.id for mode in app.modes} == {"search", "review"}
+    prompt, skills = composition_for("sag2", "search")
+    assert "sag2_search" in prompt
+    assert skills == ("sag2",)
+
+
+def test_plugin_auto_seeds_musique(tmp_path):
+    import importlib.util
+
+    plugin_path = Path(__file__).resolve().parents[1] / "plugins" / "sag2" / "main.py"
+    spec = importlib.util.spec_from_file_location("sag2_plugin_seed", plugin_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+
+    class API(_FakeAPI):
+        def __init__(self, cwd):
+            super().__init__(cwd)
+            self.config = {"dbPath": "index.sqlite", "baseUrl": "", "autoSeed": True}
+
+    api = API(tmp_path)
+    module.setup(api)
+    output = asyncio.run(api.tools["sag2_search"]("call", {"query": "Messi Barcelona", "top_k": 2}, None, None))
+    assert "MuSiQue 种子索引" in output
+    assert "musique/" in output
